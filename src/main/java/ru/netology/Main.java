@@ -1,5 +1,7 @@
 package ru.netology;
 
+import org.apache.hc.core5.http.NameValuePair;
+
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -15,44 +17,58 @@ public class Main {
 
         final var server = new Server(PORT, POOL_SIZE);
 
-        // Добавление хендлера для GET /messages
-        server.addHandler("GET", "/messages", new Handler() {
-            public void handle(Request request, BufferedOutputStream responseStream) {
-                try {
-                    final var response = "Hello from GET /messages";
-                    responseStream.write((
-                            "HTTP/1.1 200 OK\r\n" +
-                                    "Content-Length: " + response.length() + "\r\n" +
-                                    "Connection: close\r\n" +
-                                    "\r\n"
-                    ).getBytes());
-                    responseStream.write(response.getBytes());
-                    responseStream.flush();
-                } catch (IOException e) {
-                    e.printStackTrace();
+        // Пример обработки GET запроса с параметрами
+        // Тест: /messages?inbox=1800&tag=family&tag=work&tag=private
+        server.addHandler("GET", "/messages", (request, responseStream) -> {
+
+            // Получаем одиночный параметр
+            String inbox = request.getQueryParam("inbox");
+
+            // Получаем список параметров (например, несколько tag)
+            List<String> tags = request.getQueryParams("tag");
+
+            StringBuilder responseText = new StringBuilder("Hello from GET /messages\n");
+
+            if (inbox != null) {
+                responseText.append("Last messages count: ").append(inbox).append("\n");
+            }
+
+            if (!tags.isEmpty()) {
+                responseText.append("Tags: ").append(String.join(", ", tags));
+            }
+
+            // Отправляем ответ, используя вспомогательный метод
+            sendResponse(responseStream, "200 OK", "text/plain", responseText.toString().getBytes());
+        });
+
+        // Тест метода getAllQueryParams()
+        // Пример: /debug?a=1&b=2&a=3&user=admin
+        server.addHandler("GET", "/debug", (request, responseStream) -> {
+            StringBuilder body = new StringBuilder("Debug info:\n");
+
+            var allParams = request.getAllQueryParams();
+
+            if (allParams.isEmpty()) {
+                body.append("No parameters found.");
+            } else {
+                body.append("Total parameters: ").append(allParams.size()).append("\n");
+                for (var param : allParams) {
+                    body.append(param.getName())
+                            .append(" = ")
+                            .append(param.getValue())
+                            .append("\n");
                 }
             }
+
+            sendResponse(responseStream, "200 OK", "text/plain", body.toString().getBytes());
         });
 
-        // Добавление хендлера для POST /messages
-        // Пример с Лямбдой
+        // Пример обработки POST
         server.addHandler("POST", "/messages", (request, responseStream) -> {
-            try {
-                final var response = "Hello from POST /messages";
-                responseStream.write((
-                        "HTTP/1.1 200 OK\r\n" +
-                                "Content-Length: " + response.length() + "\r\n" +
-                                "Connection: close\r\n" +
-                                "\r\n"
-                ).getBytes());
-                responseStream.write(response.getBytes());
-                responseStream.flush();
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
+            sendResponse(responseStream, "200 OK", "text/plain", "Hello from POST /messages".getBytes());
         });
 
-        // Инициализация обработки статических файлов (восстанавливаем логику из первой версии)
+        // Обработка статических файлов
         final var validPaths = List.of("/index.html", "/spring.svg", "/spring.png", "/resources.html", "/styles.css", "/app.js", "/links.html", "/forms.html", "/classic.html", "/events.html", "/events.js");
 
         for (String path : validPaths) {
@@ -68,15 +84,8 @@ public class Main {
                                 "{time}",
                                 LocalDateTime.now().toString()
                         ).getBytes();
-                        responseStream.write((
-                                "HTTP/1.1 200 OK\r\n" +
-                                        "Content-Type: " + mimeType + "\r\n" +
-                                        "Content-Length: " + content.length + "\r\n" +
-                                        "Connection: close\r\n" +
-                                        "\r\n"
-                        ).getBytes());
-                        responseStream.write(content);
-                        responseStream.flush();
+
+                        sendResponse(responseStream, "200 OK", mimeType, content);
                         return;
                     }
 
@@ -91,6 +100,7 @@ public class Main {
                     ).getBytes());
                     Files.copy(filePath, responseStream);
                     responseStream.flush();
+
                 } catch (IOException e) {
                     e.printStackTrace();
                 }
@@ -99,5 +109,22 @@ public class Main {
 
         // Запуск сервера
         server.start();
+    }
+
+    // Вспомогательный метод для отправки ответов (убирает дублирование)
+    private static void sendResponse(BufferedOutputStream out, String status, String contentType, byte[] content) {
+        try {
+            out.write((
+                    "HTTP/1.1 " + status + "\r\n" +
+                            "Content-Type: " + contentType + "\r\n" +
+                            "Content-Length: " + content.length + "\r\n" +
+                            "Connection: close\r\n" +
+                            "\r\n"
+            ).getBytes());
+            out.write(content);
+            out.flush();
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
     }
 }
