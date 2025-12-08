@@ -3,6 +3,7 @@ package ru.netology;
 import java.io.*;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -58,11 +59,12 @@ public class Server {
 
             // Проверка формата запроса (минимум 3 части: метод, путь, версия HTTP)
             if (parts.length != 3) {
-                return;
+                sendBadRequest(out);
             }
 
             final var method = parts[0];
-            final var path = parts[1];
+            // Передаем полный путь с query string
+            final var fullPath = parts[1];
 
             // Читаем заголовки (просто вычитываем до пустой строки)
             final var headers = new ArrayList<String>();
@@ -71,10 +73,14 @@ public class Server {
                 headers.add(line);
             }
 
-            // Формируем объект Request
-            // Примечание: для полноценной работы с body при использовании BufferedReader
-            // требуется более сложная логика, но в рамках упрощения передаем raw stream.
-            final var request = new Request(method, path, headers, socket.getInputStream());
+            final Request request;
+            try {
+                // Пытаемся создать Request. Если путь кривой, вылетит исключение.
+                request = new Request(method, fullPath, headers, socket.getInputStream());
+            } catch (URISyntaxException e) {
+                sendBadRequest(out);
+                return;
+            }
 
             // Поиск хендлера
             var handlerMap = handlers.get(request.getMethod());
@@ -83,6 +89,7 @@ public class Server {
                 return;
             }
 
+            // Ищем хендлер по ЧИСТОМУ пути (без параметров)
             var handler = handlerMap.get(request.getPath());
             if (handler == null) {
                 sendNotFound(out);
@@ -100,6 +107,16 @@ public class Server {
     private void sendNotFound(BufferedOutputStream out) throws IOException {
         out.write((
                 "HTTP/1.1 404 Not Found\r\n" +
+                        "Content-Length: 0\r\n" +
+                        "Connection: close\r\n" +
+                        "\r\n"
+        ).getBytes());
+        out.flush();
+    }
+
+    private void sendBadRequest(BufferedOutputStream out) throws IOException {
+        out.write((
+                "HTTP/1.1 400 Bad Request\r\n" +
                         "Content-Length: 0\r\n" +
                         "Connection: close\r\n" +
                         "\r\n"
