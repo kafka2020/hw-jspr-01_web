@@ -63,13 +63,32 @@ public class Main {
             sendResponse(responseStream, "200 OK", "text/plain", body.toString().getBytes());
         });
 
+        // Тест POST с формой
+        server.addHandler("POST", "/login", (request, responseStream) -> {
+            // Читаем распаршенные параметры
+            String user = request.getPostParam("user");
+            String pass = request.getPostParam("pass");
+
+            StringBuilder sb = new StringBuilder();
+            sb.append("POST Received.\n");
+
+            if (user != null) sb.append("User: ").append(user).append("\n");
+            if (pass != null) sb.append("Pass: ").append(pass).append("\n");
+
+            // Для отладки покажем количество
+            sb.append("Total params: ").append(request.getAllPostParams().size());
+
+            // Используем ваш вспомогательный метод!
+            sendResponse(responseStream, "200 OK", "text/plain", sb.toString().getBytes());
+        });
+
         // Пример обработки POST
         server.addHandler("POST", "/messages", (request, responseStream) -> {
             sendResponse(responseStream, "200 OK", "text/plain", "Hello from POST /messages".getBytes());
         });
 
         // Обработка статических файлов
-        final var validPaths = List.of("/index.html", "/spring.svg", "/spring.png", "/resources.html", "/styles.css", "/app.js", "/links.html", "/forms.html", "/classic.html", "/events.html", "/events.js");
+        final var validPaths = List.of("/index.html", "/spring.svg", "/spring.png", "/resources.html", "/styles.css", "/app.js", "/links.html", "/forms.html", "/classic.html", "/events.html", "/events.js", "/form.html");
 
         for (String path : validPaths) {
             server.addHandler("GET", path, (request, responseStream) -> {
