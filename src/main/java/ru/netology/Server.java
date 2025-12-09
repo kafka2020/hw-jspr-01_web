@@ -4,8 +4,7 @@ import java.io.*;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URISyntaxException;
-import java.util.ArrayList;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -15,6 +14,9 @@ public class Server {
     private final ExecutorService threadPool;
     // Ключ - метод (GET, POST), Значение - Map (Ключ - путь, Значение - Handler)
     private final Map<String, Map<String, Handler>> handlers;
+
+    // 5Мб. Максимальный размер тела
+    private static final int MAX_FORM_SIZE = 5 * 1024 * 1024;
 
     public Server(int port, int poolSize) {
         this.port = port;
@@ -45,63 +47,91 @@ public class Server {
     private void handleConnection(Socket socket) {
         try (
                 socket;
-                final var in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+                final var in = new BufferedInputStream(socket.getInputStream());
                 final var out = new BufferedOutputStream(socket.getOutputStream())
         ) {
-            // 1. Чтение строки запроса
-            final var requestLine = in.readLine();
-            if (requestLine == null) {
-                // Пустой запрос, просто закрываем соединение
-                return;
+            final var limit = 4096;
+            in.mark(limit);
+            final var buffer = new byte[limit];
+            final var read = in.read(buffer);
+
+            // Ищем request line
+            final var requestLineDelimiter = new byte[]{'\r', '\n'};
+            final var requestLineEnd = indexOf(buffer, requestLineDelimiter, 0, read);
+            if (requestLineEnd == -1) { sendBadRequest(out); return; }
+
+            final var requestLine = new String(Arrays.copyOf(buffer, requestLineEnd)).split(" ");
+            if (requestLine.length != 3) { sendBadRequest(out); return; }
+
+            final var method = requestLine[0];
+            final var fullPath = requestLine[1];
+            System.out.println(">> Request: " + method + " " + fullPath);
+
+            // Ищем заголовки
+            final var headersDelimiter = new byte[]{'\r', '\n', '\r', '\n'};
+            final var headersStart = requestLineEnd + requestLineDelimiter.length;
+            final var headersEnd = indexOf(buffer, headersDelimiter, headersStart, read);
+            if (headersEnd == -1) { sendBadRequest(out); return; }
+
+            // Читаем заголовки
+            in.reset();
+            in.skip(headersStart);
+
+            final var headersBytes = in.readNBytes(headersEnd - headersStart);
+            final var headers = Arrays.asList(new String(headersBytes).split("\r\n"));
+
+            in.skip(headersDelimiter.length);
+
+            // Читаем тело (если есть) - ОСТАВЛЯЕМ, чтобы Server не сломался на POST
+            // Но в Request парсить его пока не будем
+            byte[] bodyBytes = new byte[0];
+            final var contentLength = extractHeader(headers, "Content-Length");
+            if (contentLength.isPresent()) {
+                final var length = Integer.parseInt(contentLength.get());
+                if (length > MAX_FORM_SIZE) throw new IOException("Body too large");
+                bodyBytes = in.readNBytes(length);
             }
 
-            final var parts = requestLine.split(" ");
-
-            // Проверка формата запроса (минимум 3 части: метод, путь, версия HTTP)
-            if (parts.length != 3) {
-                sendBadRequest(out);
-            }
-
-            final var method = parts[0];
-            // Передаем полный путь с query string
-            final var fullPath = parts[1];
-
-            // Читаем заголовки (просто вычитываем до пустой строки)
-            final var headers = new ArrayList<String>();
-            String line;
-            while (!(line = in.readLine()).equals("")) {
-                headers.add(line);
-            }
-
-            final Request request;
+            Request request;
             try {
-                // Пытаемся создать Request. Если путь кривой, вылетит исключение.
-                request = new Request(method, fullPath, headers, socket.getInputStream());
+                request = new Request(method, fullPath, headers, bodyBytes);
             } catch (URISyntaxException e) {
                 sendBadRequest(out);
                 return;
             }
 
-            // Поиск хендлера
             var handlerMap = handlers.get(request.getMethod());
-            if (handlerMap == null) {
-                sendNotFound(out);
-                return;
-            }
+            if (handlerMap == null) { sendNotFound(out); return; }
 
-            // Ищем хендлер по ЧИСТОМУ пути (без параметров)
             var handler = handlerMap.get(request.getPath());
-            if (handler == null) {
-                sendNotFound(out);
-                return;
-            }
+            if (handler == null) { sendNotFound(out); return; }
 
-            // Запуск обработчика
             handler.handle(request, out);
 
         } catch (IOException e) {
-            System.err.println("Ошибка при обработке соединения: " + e.getMessage());
+            e.printStackTrace();
         }
+    }
+
+    private static Optional<String> extractHeader(List<String> headers, String header) {
+        return headers.stream()
+                .filter(o -> o.startsWith(header))
+                .map(o -> o.substring(o.indexOf(" ") + 1))
+                .map(String::trim)
+                .findFirst();
+    }
+
+    private static int indexOf(byte[] array, byte[] target, int start, int max) {
+        outer:
+        for (int i = start; i < max - target.length + 1; i++) {
+            for (int j = 0; j < target.length; j++) {
+                if (array[i + j] != target[j]) {
+                    continue outer;
+                }
+            }
+            return i;
+        }
+        return -1;
     }
 
     private void sendNotFound(BufferedOutputStream out) throws IOException {

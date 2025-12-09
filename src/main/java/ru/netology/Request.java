@@ -14,10 +14,10 @@ public class Request {
     private final String method;
     private final String path; // Чистый путь, без параметров
     private final List<String> headers;
-    private final InputStream body;
+    private final byte[] body;
     private final List<NameValuePair> queryParams; // Распаршенные параметры
 
-    public Request(String method, String path, List<String> headers, InputStream body) throws URISyntaxException {
+    public Request(String method, String path, List<String> headers, byte[] body) throws URISyntaxException {
         this.method = method;
         this.headers = headers;
         this.body = body;
@@ -44,7 +44,7 @@ public class Request {
         return headers;
     }
 
-    public InputStream getBody() {
+    public byte[] getBody() {
         return body;
     }
 
