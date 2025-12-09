@@ -72,6 +72,9 @@ public class Server {
             final var method = requestLine[0];
             final var fullPath = requestLine[1];
 
+            // ЛОГ 1: Запрос пришел
+            System.out.println(">> Request: " + method + " " + fullPath);
+
             // Ищем Заголовки
             final var headersDelimiter = new byte[]{'\r', '\n', '\r', '\n'};
             final var headersStart = requestLineEnd + requestLineDelimiter.length;
@@ -81,12 +84,15 @@ public class Server {
                 return;
             }
 
-            //
+            // Читаем заголовки
             in.reset();
             in.skip(headersStart);
 
             final var headersBytes = in.readNBytes(headersEnd - headersStart);
             final var headers = Arrays.asList(new String(headersBytes).split("\r\n"));
+
+            // ЛОГ 2: Заголовки (можно раскомментировать, если нужно детально)
+             System.out.println("Headers: " + headers);
 
             // Пропускаем \r\n\r\n
             in.skip(headersDelimiter.length);
@@ -96,11 +102,20 @@ public class Server {
             final var contentLength = extractHeader(headers, "Content-Length");
             if (contentLength.isPresent()) {
                 final var length = Integer.parseInt(contentLength.get());
+
+                // ЛОГ 3: Длина тела
+                System.out.println("Content-Length: " + length);
+
                 if (length > MAX_FORM_SIZE) {
                     // Либо кидаем исключение, либо просто закрываем соединение
                     throw new IOException("Body too large");
                 }
                 bodyBytes = in.readNBytes(length);
+
+                // ЛОГ 4: Тело (показываем как строку для отладки)
+                if (length > 0) {
+                    System.out.println("Body: " + new String(bodyBytes));
+                }
             }
 
             // Создаем Request

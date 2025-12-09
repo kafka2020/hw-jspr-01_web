@@ -9,10 +9,12 @@
 </head>
 <body>
 <h1>Forms Demo</h1>
-<form>
-  <input name="login" placeholder="Login">
-  <input name="password" type="password" placeholder="Password">
-  <button>Login</button>
+<form action="/login" method="POST">
+    <label>User:</label><br>
+    <input type="text" name="user" value="admin"><br>
+    <label>Password:</label><br>
+    <input type="text" name="pass" value="12345"><br><br>
+    <input type="submit" value="Submit">
 </form>
 </body>
 </html>
