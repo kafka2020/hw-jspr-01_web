@@ -63,6 +63,68 @@ public class Main {
             sendResponse(responseStream, "200 OK", "text/plain", body.toString().getBytes());
         });
 
+        // Тест Multipart (загрузка файла)
+        server.addHandler("POST", "/upload", (request, responseStream) -> {
+            StringBuilder sb = new StringBuilder("Upload result:\n");
+
+            // Получаем список всех частей (файлы + поля)
+            List<org.apache.commons.fileupload.FileItem> parts = request.getParts();
+            sb.append("Parts count: ").append(parts.size()).append("\n");
+
+            for (var part : parts) {
+                if (part.isFormField()) {
+                    // --- Обработка текстового поля ---
+                    String value;
+                    try {
+                        // Передаем кодировку строкой "UTF-8"
+                        value = part.getString("UTF-8");
+                    } catch (Exception e) {
+                        // Если что-то пошло не так, берем дефолтную
+                        value = part.getString();
+                    }
+
+                    sb.append("Field: ").append(part.getFieldName())
+                            .append(" = ").append(value)
+                            .append("\n");
+                } else {
+                    // --- Обработка файла ---
+                    sb.append("File: ").append(part.getFieldName())
+                            .append(", Name: ").append(part.getName())
+                            .append(", Size: ").append(part.getSize())
+                            .append("\n");
+
+                    // Сохранение на диск
+                    if (part.getSize() > 0) {
+                        try {
+                            String fileName = part.getName();
+                            // Очистка пути от мусора (IE может присылать полный путь C:\...)
+                            if (fileName != null) {
+                                int lastSlash = fileName.lastIndexOf('/');
+                                if (lastSlash == -1) lastSlash = fileName.lastIndexOf('\\');
+                                if (lastSlash != -1) fileName = fileName.substring(lastSlash + 1);
+                            }
+
+                            // Папка uploads в корне проекта
+                            java.io.File uploadDir = new java.io.File("uploads");
+                            if (!uploadDir.exists()) {
+                                uploadDir.mkdir();
+                            }
+
+                            // Записываем файл
+                            part.write(new java.io.File(uploadDir, fileName));
+                            sb.append(" -> Saved to uploads/").append(fileName).append("\n");
+
+                        } catch (Exception e) {
+                            sb.append(" -> Error saving file: ").append(e.getMessage()).append("\n");
+                            e.printStackTrace();
+                        }
+                    }
+                }
+            }
+
+            sendResponse(responseStream, "200 OK", "text/plain", sb.toString().getBytes());
+        });
+
         // Тест POST с формой
         server.addHandler("POST", "/login", (request, responseStream) -> {
             // Читаем распаршенные параметры
@@ -88,7 +150,7 @@ public class Main {
         });
 
         // Обработка статических файлов
-        final var validPaths = List.of("/index.html", "/spring.svg", "/spring.png", "/resources.html", "/styles.css", "/app.js", "/links.html", "/forms.html", "/classic.html", "/events.html", "/events.js", "/form.html");
+        final var validPaths = List.of("/index.html", "/spring.svg", "/spring.png", "/resources.html", "/styles.css", "/app.js", "/links.html", "/forms.html", "/classic.html", "/events.html", "/events.js", "/form.html", "/upload.html");
 
         for (String path : validPaths) {
             server.addHandler("GET", path, (request, responseStream) -> {
