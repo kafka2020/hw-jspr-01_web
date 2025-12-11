@@ -1,9 +1,15 @@
 package ru.netology;
 
+import org.apache.commons.fileupload.FileItem;
+import org.apache.commons.fileupload.FileUploadException;
+import org.apache.commons.fileupload.RequestContext;
+import org.apache.commons.fileupload.disk.DiskFileItemFactory;
 import org.apache.hc.core5.http.NameValuePair;
 import org.apache.hc.core5.net.URLEncodedUtils;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -17,6 +23,9 @@ public class Request {
     private final byte[] body;
     private final List<NameValuePair> queryParams; // Распаршенные параметры
     private List<NameValuePair> postParams = new ArrayList<>();
+
+    // Части multipart запроса
+    private List<FileItem> parts = new ArrayList<>();
 
     public Request(String method, String path, List<String> headers, byte[] body) throws URISyntaxException, IOException {
         this.method = method;
@@ -51,16 +60,71 @@ public class Request {
                 this.postParams = URLEncodedUtils.parse(bodyString, StandardCharsets.UTF_8);
             }
         }
+
+        // Multipart (файлы)
+        if (contentType != null && contentType.toLowerCase().startsWith("multipart/form-data")) {
+            parseMultipart();
+        }
     }
 
-    // Вспомогательный метод для поиска заголовка
-    private String getHeader(String headerName) {
+    private void parseMultipart() {
+        System.out.println("--- DEBUG MULTIPART ---");
+        System.out.println("Body length: " + body.length);
+        String ct = getHeader("Content-Type");
+        System.out.println("Content-Type header: '" + ct + "'");
+
+        if (ct == null) {
+            System.out.println("ERROR: Content-Type is NULL! Parsing aborted.");
+            return;
+        }
+
+        DiskFileItemFactory factory = new DiskFileItemFactory();
+        org.apache.commons.fileupload.FileUpload upload = new org.apache.commons.fileupload.FileUpload(factory);
+        upload.setHeaderEncoding("UTF-8");
+
+        try {
+            this.parts = upload.parseRequest(new RequestContext() {
+                @Override
+                public String getCharacterEncoding() { return "UTF-8"; }
+
+                @Override
+                public String getContentType() { return ct; }
+
+                @Override
+                public int getContentLength() { return body.length; }
+
+                @Override
+                public InputStream getInputStream() { return new ByteArrayInputStream(body); }
+            });
+
+            System.out.println("Parsed parts count: " + parts.size());
+
+        } catch (FileUploadException e) {
+            System.out.println("FileUpload Exception:");
+            e.printStackTrace();
+        }
+    }
+
+    public String getHeader(String headerName) {
         for (String header : headers) {
-            if (header.startsWith(headerName + ":")) {
+            // Игнорируем регистр при поиске
+            if (header.toLowerCase().startsWith(headerName.toLowerCase() + ":")) {
                 return header.substring(header.indexOf(":") + 1).trim();
             }
         }
         return null;
+    }
+
+    // Методы для получения частей (файлов)
+    public FileItem getPart(String name) {
+        for (FileItem item : parts) {
+            if (item.getFieldName().equals(name)) return item;
+        }
+        return null;
+    }
+
+    public List<FileItem> getParts() {
+        return parts;
     }
 
     public String getMethod() {
