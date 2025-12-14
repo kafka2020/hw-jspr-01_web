@@ -79,7 +79,7 @@ public class Request {
         }
 
         DiskFileItemFactory factory = new DiskFileItemFactory();
-        org.apache.commons.fileupload.FileUpload upload = new org.apache.commons.fileupload.FileUpload(factory);
+        var upload = new org.apache.commons.fileupload.FileUpload(factory);
         upload.setHeaderEncoding("UTF-8");
 
         try {
