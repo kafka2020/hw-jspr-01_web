@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>File Upload Test</title>
+</head>
+<body>
+<h1>Upload a File</h1>
+<form action="/upload" method="POST" enctype="multipart/form-data">
+
+    <label for="comment">Comment:</label><br>
+    <input type="text" id="comment" name="comment" value="Test file upload"><br><br>
+
+    <label for="file1">Select file:</label><br>
+    <input type="file" id="file1" name="file1"><br><br>
+
+    <button type="submit">Upload</button>
+</form>
+</body>
+</html>
